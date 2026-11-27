@@ -86,6 +86,8 @@ export const envSchema = z
     /** Findings at or above this severity are alerted (Critical and KEV always straight away). */
     SBOM_ALERT_MIN_SEVERITY: z.enum(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']).default('HIGH'),
     SBOM_ESCALATE_DAYS: z.coerce.number().int().positive().default(7),
+    /** A Teams channel of its own for security alerts; blank uses the project's / default EOL channel. */
+    SECURITY_TEAMS_WEBHOOK_URL: blankable(z.string().url().optional()),
     NVD_API_KEY: blankable(z.string().optional()),
     /** Read-only use of the existing private registry token, to resolve stale lockfiles. */
     NPM_REGISTRY_URL: blankable(z.string().url().optional()),

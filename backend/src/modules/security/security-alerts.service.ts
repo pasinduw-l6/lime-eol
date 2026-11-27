@@ -251,11 +251,13 @@ export class SecurityAlertsService {
     };
 
     try {
-      const project = alert.projectId
+      // Security has its own channel when SECURITY_TEAMS_WEBHOOK_URL is set; otherwise the project's, else the default.
+      const own = getEnv().SECURITY_TEAMS_WEBHOOK_URL;
+      const project = alert.projectId && !own
         ? await this.prisma.project.findUnique({ where: { id: alert.projectId }, select: { teamsIntegrationId: true } })
         : null;
-      const channelId = await this.integrations.effectiveId('TEAMS', project?.teamsIntegrationId ?? null);
-      const channel = channelId ? await this.integrations.teamsUrl(channelId) : null;
+      const channelId = own ? null : await this.integrations.effectiveId('TEAMS', project?.teamsIntegrationId ?? null);
+      const channel = own ? { name: 'SBOM alerts', url: own } : channelId ? await this.integrations.teamsUrl(channelId) : null;
       await (channel ? this.teams.sendTo(channel, card) : this.teams.send(card));
     } catch (error) {
       this.logger.warn(`Could not post "${alert.title}" to Teams: ${message(error)}`);
