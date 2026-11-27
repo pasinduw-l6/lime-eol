@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { EolSyncService } from '../modules/eol-sync/eol-sync.service';
+import { SCHEDULE, TIME_ZONE } from './schedule';
 
 @Injectable()
 export class EolSyncJob {
@@ -8,10 +9,7 @@ export class EolSyncJob {
 
   constructor(private readonly sync: EolSyncService) {}
 
-  @Cron(process.env['SYNC_CRON'] ?? '0 2 * * *', {
-    name: 'eol-sync',
-    timeZone: process.env['TZ'] ?? 'Asia/Colombo',
-  })
+  @Cron(SCHEDULE.eolSync, { name: 'eol-sync', timeZone: TIME_ZONE })
   async run(): Promise<void> {
     const result = await this.sync.run();
 

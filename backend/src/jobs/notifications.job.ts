@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { notificationConfig, NotificationConfig } from '../config';
 import { NotificationsService } from '../modules/notifications/notifications.service';
+import { SCHEDULE, TIME_ZONE } from './schedule';
 
 @Injectable()
 export class NotificationsJob {
@@ -12,10 +13,7 @@ export class NotificationsJob {
     @Inject(notificationConfig.KEY) private readonly config: NotificationConfig,
   ) {}
 
-  @Cron(process.env['NOTIFY_CRON'] ?? '0 8 * * *', {
-    name: 'notifications',
-    timeZone: process.env['TZ'] ?? 'Asia/Colombo',
-  })
+  @Cron(SCHEDULE.reminders, { name: 'notifications', timeZone: TIME_ZONE })
   async run(): Promise<void> {
     if (!this.config.enabled) {
       this.logger.debug('Skipped — NOTIFY_ENABLED is false.');

@@ -8,6 +8,7 @@ import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { AccessModule } from './modules/access/access.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { SourceCodeModule } from './modules/source-code/source-code.module';
+import { SecurityModule } from './modules/security/security.module';
 import { VersionFileModule } from './modules/version-file/version-file.module';
 import { ProjectAccessGuard } from './modules/access/access.guard';
 import { AppConfigModule } from './config/config.module';
@@ -44,6 +45,7 @@ import { PrismaModule } from './prisma/prisma.module';
     RolesModule,
     VersionFileModule,
     SourceCodeModule,
+    SecurityModule,
     TeamsModule,
     AuditModule,
     LimeReleasesModule,

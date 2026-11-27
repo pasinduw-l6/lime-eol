@@ -201,6 +201,7 @@ export class Shell {
       { path: '/lifecycle', label: 'Lifecycle', badge: true, page: 'lifecycle' as Page },
       { path: '/plan', label: 'Plan', badge: false, page: 'plan' as Page },
       { path: '/calendar', label: 'Calendar', badge: false, page: 'calendar' as Page },
+      { path: '/security', label: 'Security', badge: false, page: 'security' as Page },
     ].filter((item) => this.session.canSee(item.page)),
   );
 

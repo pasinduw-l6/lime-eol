@@ -274,6 +274,8 @@ model Project {
   access      ProjectAccess[]
   source      ProjectSource?
   proposals   VersionProposal[]
+  sbomServices SbomMapping[]
+  findings    SecurityFinding[]
   jiraIntegration  Integration? @relation("ProjectJira", fields: [jiraIntegrationId], references: [id], onDelete: SetNull)
   teamsIntegration Integration? @relation("ProjectTeams", fields: [teamsIntegrationId], references: [id], onDelete: SetNull)
 
@@ -447,7 +449,8 @@ model AppUser {
   recordedChanges ComponentChange[]
   auditLogs       AuditLog[]
   projectAccess   ProjectAccess[]
-  roleRef         AppRole         @relation(fields: [role], references: [key], onUpdate: Cascade, onDelete: Restrict)
+  findings        SecurityFinding[] @relation("FindingOwner")
+  roleRef        AppRole         @relation(fields: [role], references: [key], onUpdate: Cascade, onDelete: Restrict)
 
   @@map("app_user")
 }
@@ -744,4 +747,165 @@ model VersionProposal {
   @@index([status, remindAt])
   @@index([deploymentId, technologyId, status])
   @@map("version_proposal")
+}
+
+// ── SBOM and vulnerability scanning ─────────────────────────────────────────────
+
+/// A service the company builds (citric, fed, web, …). Folders whose name is the service or one of its aliases map to it.
+model SbomService {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String   @unique
+  aliases   String[] @default([])
+  /// Core Lime services exist in every project; others belong to one project.
+  isCore    Boolean  @default(false) @map("is_core")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  mappings SbomMapping[]
+
+  @@map("sbom_service")
+}
+
+/// Where one service's code lives for one project: repository, PROD branch and folder.
+model SbomMapping {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  projectId  String    @map("project_id") @db.Uuid
+  serviceId  String    @map("service_id") @db.Uuid
+  repo       String
+  branch     String
+  /// Folder inside the repo; blank is the repository root.
+  folder     String    @default("")
+  /// The image tag deployed to PROD, entered by hand until it can be read automatically.
+  imageTag   String?   @map("image_tag")
+  enabled    Boolean   @default(true)
+  lastScanAt DateTime? @map("last_scan_at") @db.Timestamptz(3)
+  status     String    @default("NEVER")
+  message    String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  service   SbomService       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  snapshots SbomSnapshot[]
+  findings  SecurityFinding[]
+
+  @@unique([projectId, serviceId])
+  @@map("sbom_mapping")
+}
+
+/// One read of a service's packages at one commit.
+model SbomSnapshot {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  mappingId    String   @map("mapping_id") @db.Uuid
+  sha          String
+  commitUrl    String   @map("commit_url")
+  /// EXACT, RESOLVED, ESTIMATE or OUT_OF_SYNC
+  confidence   String
+  /// The four build rules: [{ key, ok, detail }]
+  checks       Json     @default("[]")
+  imageTag     String?  @map("image_tag")
+  packageCount Int      @default(0) @map("package_count")
+  cyclonedx    Json
+  isLatest     Boolean  @default(true) @map("is_latest")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  mapping  SbomMapping   @relation(fields: [mappingId], references: [id], onDelete: Cascade)
+  packages SbomPackage[]
+
+  @@index([mappingId, isLatest])
+  @@map("sbom_snapshot")
+}
+
+model SbomPackage {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  snapshotId String  @map("snapshot_id") @db.Uuid
+  /// npm, or platform for Node.js, Alpine and nginx from the Dockerfiles
+  ecosystem  String  @default("npm")
+  name       String
+  version    String
+  direct     Boolean @default(false)
+  /// How it is pulled in, e.g. "express > body-parser"
+  path       String?
+
+  snapshot SbomSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@index([snapshotId])
+  @@index([name, version])
+  @@map("sbom_package")
+}
+
+/// A known vulnerability, keyed by its CVE when it has one, else its OSV / GitHub advisory id.
+model Vulnerability {
+  id           String    @id
+  osvId        String    @map("osv_id")
+  aliases      String[]  @default([])
+  summary      String?
+  details      String?
+  /// CRITICAL, HIGH, MEDIUM, LOW or UNKNOWN
+  severity     String    @default("UNKNOWN")
+  cvss         Float?
+  cvssVector   String?   @map("cvss_vector")
+  kev          Boolean   @default(false)
+  kevAddedAt   DateTime? @map("kev_added_at") @db.Date
+  publishedAt  DateTime? @map("published_at") @db.Timestamptz(3)
+  modifiedAt   DateTime? @map("modified_at") @db.Timestamptz(3)
+  references   Json      @default("[]")
+  /// Per package: [{ name, ranges: [{ introduced, fixed }] }]
+  affected     Json      @default("[]")
+  nvdCheckedAt DateTime? @map("nvd_checked_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  findings SecurityFinding[]
+
+  @@map("vulnerability")
+}
+
+/// One vulnerability in one package of one service, with its triage.
+model SecurityFinding {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  projectId        String    @map("project_id") @db.Uuid
+  mappingId        String    @map("mapping_id") @db.Uuid
+  vulnerabilityId  String    @map("vulnerability_id")
+  packageName      String    @map("package_name")
+  installedVersion String    @map("installed_version")
+  fixedVersion     String?   @map("fixed_version")
+  /// OPEN, IN_PLAN, ACCEPTED_RISK, NOT_AFFECTED or FIXED (gone from PROD)
+  status           String    @default("OPEN")
+  ownerId          String?   @map("owner_id") @db.Uuid
+  dueDate          DateTime? @map("due_date") @db.Date
+  note             String?
+  firstSeenAt      DateTime  @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  closedAt         DateTime? @map("closed_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  mapping       SbomMapping   @relation(fields: [mappingId], references: [id], onDelete: Cascade)
+  vulnerability Vulnerability @relation(fields: [vulnerabilityId], references: [id], onDelete: Cascade)
+  owner         AppUser?      @relation("FindingOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@unique([mappingId, vulnerabilityId, packageName])
+  @@index([projectId, status])
+  @@index([vulnerabilityId])
+  @@map("security_finding")
+}
+
+/// What the bell shows: one row per alert sent about a project's findings.
+model SecurityAlert {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  projectId String?  @map("project_id") @db.Uuid
+  /// critical, kev, high-digest, escalation, first-scan, not-exact
+  kind      String
+  severity  String
+  title     String
+  body      String?
+  link      String?
+  /// Each alert reaches the bell once, even while Teams and email are on a dry run.
+  dedupKey  String   @unique @map("dedup_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([projectId, createdAt])
+  @@index([createdAt])
+  @@map("security_alert")
 }

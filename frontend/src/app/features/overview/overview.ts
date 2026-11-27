@@ -12,6 +12,7 @@ import { RegistryStore } from '../../core/registry.store';
 import { humanGap } from '../../core/relative-time';
 import { DownloadMenu } from '../../shared/download-menu';
 import { TechIcon } from '../../shared/tech-icon';
+import { SecurityCard } from '../security/security-card';
 
 const DAY = 86_400_000;
 const LIME_SUPPORT_YEARS = 4;
@@ -118,7 +119,7 @@ function addMonths(date: Date, months: number): Date {
 
 @Component({
   selector: 'lime-overview',
-  imports: [NgTemplateOutlet, HlmBadgeImports, HlmButton, HlmCardImports, HlmEmptyImports, RouterLink, TechIcon, DownloadMenu],
+  imports: [NgTemplateOutlet, HlmBadgeImports, HlmButton, HlmCardImports, HlmEmptyImports, RouterLink, TechIcon, DownloadMenu, SecurityCard],
   host: { class: 'block' },
   template: `
     <ng-template #shape let-shape="shape" let-colour="colour" let-size="size">
@@ -166,6 +167,8 @@ function addMonths(date: Date, months: number): Date {
           }
         </dl>
       </section>
+
+      <lime-security-card />
 
       @if (lime(); as l) {
         <section hlmCard class="mb-5" aria-labelledby="platform">

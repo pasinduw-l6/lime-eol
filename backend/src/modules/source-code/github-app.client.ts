@@ -77,18 +77,45 @@ export class GitHubApp {
     };
   }
 
-  /** A file's text at a commit, or null when it is not there. */
+  /**
+   * A file's text at a commit, or null when it is not there. Asked for raw, so files over 1 MB
+   * (large package-lock.json files) come through too; a folder at that path also reads as null.
+   */
   async file(repo: string, path: string, ref: string): Promise<string | null> {
     try {
-      const data = (await this.get(`/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`)) as
-        | { content?: string; encoding?: string }
-        | unknown[];
-      if (Array.isArray(data) || !data.content) return null;
-      return Buffer.from(data.content, 'base64').toString('utf8');
+      const text = await this.call(
+        `/repos/${repo}/contents/${path.replace(/^\/+/, '')}?ref=${encodeURIComponent(ref)}`,
+        await this.installationToken(),
+        'GET',
+        'raw',
+      );
+      if (typeof text !== 'string') return null;
+      // A folder answers with its JSON listing even when raw is asked for.
+      if (text.startsWith('[') && /"type"\s*:\s*"(file|dir)"/.test(text.slice(0, 500))) return null;
+      return text;
     } catch (error) {
       if ((error as { status?: number }).status === 404) return null;
       throw error;
     }
+  }
+
+  /** Every file path in the repository at a commit. GitHub stops at about 100,000 entries. */
+  async tree(repo: string, ref: string): Promise<{ paths: string[]; truncated: boolean }> {
+    const data = (await this.get(`/repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`)) as {
+      tree: { path: string; type: string }[];
+      truncated: boolean;
+    };
+    return { paths: data.tree.filter((t) => t.type === 'blob').map((t) => t.path), truncated: data.truncated };
+  }
+
+  /** The files changed by the newest commit on a branch that touched a path, or null when none did. */
+  async lastChangeOf(repo: string, branch: string, path: string): Promise<{ sha: string; files: string[] } | null> {
+    const list = (await this.get(
+      `/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}&per_page=1`,
+    )) as { sha: string }[];
+    if (!list.length) return null;
+    const commit = (await this.get(`/repos/${repo}/commits/${list[0].sha}`)) as { sha: string; files?: { filename: string }[] };
+    return { sha: commit.sha, files: (commit.files ?? []).map((f) => f.filename) };
   }
 
   private async get(path: string): Promise<unknown> {
@@ -125,25 +152,25 @@ export class GitHubApp {
     return `${body}.${createSign('RSA-SHA256').update(body).sign(this.key, 'base64url')}`;
   }
 
-  private async call(path: string, token: string, method = 'GET'): Promise<unknown> {
+  private async call(path: string, token: string, method = 'GET', as: 'json' | 'raw' = 'json'): Promise<unknown> {
     let response: Response;
     try {
       response = await fetch(`https://api.github.com${path}`, {
         method,
         headers: {
-          Accept: 'application/vnd.github+json',
+          Accept: as === 'raw' ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
           Authorization: `Bearer ${token}`,
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': 'lime-eol',
         },
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(as === 'raw' ? 60_000 : 15_000),
       });
     } catch {
       throw new GitHubError('GitHub could not be reached.');
     }
     if (response.status === 401) throw new GitHubError('GitHub refused the app key. Check GITHUB_APP_ID and the private key.', 401);
     if (!response.ok) throw new GitHubError(`GitHub answered ${response.status} for ${path.split('?')[0]}.`, response.status);
-    return response.json();
+    return as === 'raw' ? response.text() : response.json();
   }
 }
 

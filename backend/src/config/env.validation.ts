@@ -36,7 +36,7 @@ export const envSchema = z
     REPORT_BASE_URL: z.string().url().default('http://web'),
 
     EOL_API_BASE: z.string().url().default('https://endoflife.date/api/v1'),
-    SYNC_CRON: z.string().default('0 2 * * *'),
+    SYNC_CRON: z.string().default('30 9 * * *'),
     SYNC_ON_STARTUP: booleanish.default(false),
     STATUS_APPROACHING_DAYS: z.coerce.number().int().positive().default(180),
     EOL_HTTP_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
@@ -45,9 +45,10 @@ export const envSchema = z
     EOL_REQUEST_DELAY_MS: z.coerce.number().int().min(0).default(1000),
     EOL_USER_AGENT: z.string().default('lime-eol-registry/0.1 (+internal)'),
 
-    NOTIFY_CRON: z.string().default('0 8 * * *'),
+    NOTIFY_CRON: z.string().default('45 9 * * *'),
     NOTIFY_EVENTS_CRON: z.string().default('0 11 * * *'),
-    NOTIFY_DIGEST_CRON: z.string().default('0 9 * * 1'),
+    NOTIFY_DIGEST_CRON: z.string().default('30 11 * * 1'),
+    JOBS_CATCH_UP: booleanish.default(true),
     NOTIFY_ENABLED: booleanish.default(false),
     NOTIFY_DRY_RUN: booleanish.default(true),
     TEAMS_WEBHOOK_URL: blankable(z.string().url().optional()),
@@ -78,6 +79,18 @@ export const envSchema = z
     GITHUB_APP_PRIVATE_KEY_PATH: blankable(z.string().optional()),
     GITHUB_APP_PRIVATE_KEY: blankable(z.string().optional()),
     SOURCE_SCAN_CRON: z.string().default('*/15 * * * *'),
+
+    // SBOM and vulnerability scanning.
+    SBOM_SCAN_CRON: z.string().default('0 10 * * *'),
+    SBOM_DIGEST_CRON: z.string().default('45 10 * * *'),
+    /** Findings at or above this severity are alerted (Critical and KEV always straight away). */
+    SBOM_ALERT_MIN_SEVERITY: z.enum(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']).default('HIGH'),
+    SBOM_ESCALATE_DAYS: z.coerce.number().int().positive().default(7),
+    NVD_API_KEY: blankable(z.string().optional()),
+    /** Read-only use of the existing private registry token, to resolve stale lockfiles. */
+    NPM_REGISTRY_URL: blankable(z.string().url().optional()),
+    NPM_TOKEN: blankable(z.string().optional()),
+    OSV_API_BASE: z.string().url().default('https://api.osv.dev/v1'),
   })
   .refine(
     (env) => !(env.NODE_ENV === 'production' && env.JIRA_DEMO),

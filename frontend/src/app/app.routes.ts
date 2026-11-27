@@ -74,6 +74,14 @@ export const routes: Routes = [
       },
 
       {
+        path: 'security',
+        canActivate: [canSeePage],
+        data: { page: 'security' },
+        title: 'Security · Lime Lifecycle',
+        loadComponent: () => import('./features/security/security').then((m) => m.Security),
+      },
+
+      {
         path: 'ops',
         title: 'Operations · Lime Lifecycle',
         canActivate: [canOpenOps],

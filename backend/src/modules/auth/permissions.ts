@@ -12,7 +12,7 @@ export const PERMISSIONS = [
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-export const PAGES = ['overview', 'manager', 'projects', 'lifecycle', 'plan', 'calendar'] as const;
+export const PAGES = ['overview', 'manager', 'projects', 'lifecycle', 'plan', 'calendar', 'security'] as const;
 
 export type Page = (typeof PAGES)[number];
 

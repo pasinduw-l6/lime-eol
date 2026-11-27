@@ -9,7 +9,7 @@ export type Permission =
   | 'integration:write'
   | 'admin';
 
-export type Page = 'overview' | 'manager' | 'projects' | 'lifecycle' | 'plan' | 'calendar';
+export type Page = 'overview' | 'manager' | 'projects' | 'lifecycle' | 'plan' | 'calendar' | 'security';
 
 export const PERMISSION_INFO: { key: Exclude<Permission, 'admin'>; label: string; description: string }[] = [
   { key: 'estate:write', label: 'Projects and environments', description: 'Add and change projects, environments and their technologies.' },
@@ -27,6 +27,7 @@ export const PAGE_INFO: { key: Page; label: string; locked?: boolean }[] = [
   { key: 'lifecycle', label: 'Lifecycle' },
   { key: 'plan', label: 'Plan' },
   { key: 'calendar', label: 'Calendar' },
+  { key: 'security', label: 'Security' },
 ];
 
 export function permissionLabel(key: string): string {
